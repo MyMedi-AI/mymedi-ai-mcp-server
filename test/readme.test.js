@@ -246,6 +246,17 @@ describe('README: the clinical tools and the Claude setup path', () => {
     assert.match(notes, /NPPES \(NUCC\) taxonomy description/);
   });
 
+  it('should say in the 3.0.0 notes which SDK the package moved to and which revisions it serves', () => {
+    const notes = section('## Changes in 3.0.0');
+    ['@modelcontextprotocol/server', '@modelcontextprotocol/sdk', 'createMcpServer()', 'server/discover', 'initialize', 'additionalProperties: false']
+      .forEach((name) => assert.ok(notes.includes(`\`${name}\``), name));
+    assert.match(notes, /2026-07-28/);
+  });
+
+  it('should say in the HTTP mode section that a 2026-07-28 request opens no session', () => {
+    assert.match(section('## HTTP mode (`--http`)'), /2026-07-28[^\n]*no session/);
+  });
+
   it('should say in the 2.2.0 notes how an exempt supplier is reported', () => {
     const notes = section('## Changes in 2.2.0');
     ['compliance_audit', 'priorAuthorization', 'paExemption'].forEach((name) => assert.match(notes, new RegExp(`\`${name}\``)));

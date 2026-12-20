@@ -8,8 +8,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 
 import { createMcpServer, createSandboxServer } from '../src/index.js';
 import { MCP_TOOLS, SERVER_INSTRUCTIONS, getToolByName } from '../src/tools.js';

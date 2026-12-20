@@ -3,8 +3,8 @@
 import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { resolveApiBaseUrl, resolveApiKey, resolveConnectorToken } from './config.js';
 import { startHttp } from './http.js';
 import { formatPaymentRequired } from './paymentRequired.js';
@@ -29,8 +29,8 @@ function makeBaseHeaders({ apiKey, connectorToken }) {
 
 /**
  * One MCP server: the tools, prompts and resources, with the server
- * instructions sent at initialize. Credentials default to the environment;
- * the HTTP mode builds one server per session.
+ * instructions sent at initialize or server/discover. Credentials default to
+ * the environment; the HTTP mode builds one server per session or request.
  *
  * @param {object} [options]
  * @param {string} [options.apiKey] - billed API key (default MCP_API_KEY, or MYMEDI_API_KEY)
@@ -162,9 +162,11 @@ export function isMainModule(entry = process.argv[1], moduleUrl = import.meta.ur
   }
 }
 
-async function startStdio() {
-  const transport = new StdioServerTransport();
-  await createMcpServer().connect(transport);
+// One connection, either protocol era: a client that opens with the
+// 2026-07-28 `server/discover` is served on that revision, one that opens
+// with `initialize` on the 2025-era handshake.
+function startStdio() {
+  serveStdio(() => createMcpServer());
 }
 
 // Start a server only when run directly — never when imported (Smithery's

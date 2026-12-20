@@ -281,6 +281,69 @@ describe('--http: sessions', () => {
 // A page on any site can make a browser send requests to 127.0.0.1, and a
 // DNS-rebinding page can do it under its own hostname. The Host header
 // names the site the browser thinks it is talking to.
+describe('--http: the 2026-07-28 revision (no handshake, no session)', () => {
+  const MODERN = '2026-07-28';
+  const modern = (port, method, { params = {}, headers = {} } = {}) =>
+    send(port, {
+      headers: { ...MCP_HEADERS, 'mcp-protocol-version': MODERN, 'mcp-method': method, ...headers },
+      body: {
+        jsonrpc: '2.0',
+        id: 1,
+        method,
+        params: {
+          ...params,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': MODERN,
+            'io.modelcontextprotocol/clientInfo': { name: 'http-test', version: '1.0.0' },
+            'io.modelcontextprotocol/clientCapabilities': {},
+          },
+        },
+      },
+    });
+
+  it('should answer server/discover with the revision it serves', async () => {
+    const { port } = await listen();
+
+    const res = await modern(port, 'server/discover');
+
+    assert.equal(res.status, 200);
+    assert.ok(rpcResult(res).result.supportedVersions.includes(MODERN));
+  });
+
+  it('should list the tools to a request that carries no session', async () => {
+    const { port } = await listen();
+
+    const res = await modern(port, 'tools/list');
+
+    assert.equal(rpcResult(res).result.tools.length, 23);
+  });
+
+  it('should open no session for it', async () => {
+    const { port, sessions } = await listen();
+
+    const res = await modern(port, 'tools/list');
+
+    assert.equal(res.headers['mcp-session-id'], undefined);
+    assert.equal(sessions.size, 0);
+  });
+
+  it('should still ask it for the bearer token when one is configured', async () => {
+    const { port } = await listen({ token: 'a'.repeat(32) });
+
+    const res = await modern(port, 'server/discover');
+
+    assert.equal(res.status, 401);
+  });
+
+  it('should still refuse it from a forged Host', async () => {
+    const { port } = await listen();
+
+    const res = await modern(port, 'server/discover', { headers: { host: 'evil.example' } });
+
+    assert.equal(res.status, 403);
+  });
+});
+
 describe('--http: Host allowlist', () => {
   it('should refuse a forged Host with 403, before anything else', async () => {
     // Arrange

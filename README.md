@@ -8,7 +8,7 @@ MCP server for DME billing and medical coding. Connect Claude, Cursor, VS Code o
 
 PHI-free by design: the tools take codes, modifiers, dates of service and de-identified text, never patient identifiers. Apart from drawing credits for paid calls, no tool changes anything except `buy_credits`, which opens a Stripe checkout session (nothing is charged until checkout is completed in the browser).
 
-**Claude (web or desktop) users:** on Free, Pro and Max plans, open Customize → Connectors → **+ Add** → **Add custom connector**, give it a name and the URL `https://mymedi-ai.com/mcp-stream`, then **Add** → **Connect**. On Team and Enterprise plans an Owner adds it once under Organization settings → Connectors → **Add** → **Custom** → **Web**, and members then **Connect** it from Customize → Connectors. The endpoint is OAuth-protected: Claude registers itself and asks you to sign in to MyMedi-AI once, and the first connector sign-in comes with free starter credits. There is no API key to copy.
+**Claude (web or desktop) users:** MyMedi-AI is listed in Claude's connector directory at <https://claude.ai/directory/mymedi-ai>: open the listing, connect it and sign in. To add it by its URL instead: on Free, Pro and Max plans, open Customize → Connectors → **+ Add** → **Add custom connector**, give it a name and the URL `https://mymedi-ai.com/mcp-stream`, then **Add** → **Connect**. On Team and Enterprise plans an Owner adds it once under Organization settings → Connectors → **Add** → **Custom** → **Web**, and members then **Connect** it from Customize → Connectors. The endpoint is OAuth-protected: Claude registers itself and asks you to sign in to MyMedi-AI once, and the first connector sign-in comes with free starter credits. There is no API key to copy.
 
 ## Quick Start
 
@@ -219,7 +219,7 @@ Every call through it spends the key in `MCP_API_KEY`, so the endpoint is guarde
 - **A token off loopback.** With a non-loopback `MCP_HOST` (such as `0.0.0.0`) the server refuses to start unless `MCP_HTTP_TOKEN` is set — at least 32 characters, for example `openssl rand -hex 32`. Clients then send `Authorization: Bearer <token>`; anything else gets 401. A token can be set on loopback too.
 - **Host check.** A request must name the server as `localhost`, `127.0.0.1`, `[::1]`, the `MCP_HOST` address, or a hostname or address in `MCP_ALLOWED_HOSTS`; any other `Host` gets 403. This stops DNS-rebinding pages. With `MCP_HOST=0.0.0.0` the server has no address of its own to match, so list every address clients use — the LAN IP, the Docker host's IP, a DNS name — in `MCP_ALLOWED_HOSTS`.
 - **Origin check.** A request from a web page (it carries an `Origin` header) gets 403 unless that origin is in `MCP_ALLOWED_ORIGINS`, and only listed origins receive CORS headers. Desktop clients send no `Origin` and are unaffected.
-- **Limits.** Bodies over 1 MiB get 413, a body that is not JSON gets a JSON-RPC parse error, sessions are capped (`MCP_MAX_SESSIONS`) and closed after `MCP_SESSION_IDLE_MS` without use, and an unknown session id gets 404 so the client starts a new session.
+- **Limits.** Bodies over 1 MiB get 413, a body that is not JSON gets a JSON-RPC parse error, sessions are capped (`MCP_MAX_SESSIONS`) and closed after `MCP_SESSION_IDLE_MS` without use, and an unknown session id gets 404 so the client starts a new session. A request on the 2026-07-28 revision of MCP is answered on its own and opens no session.
 
 Serving other machines:
 
@@ -229,6 +229,14 @@ MCP_HOST=0.0.0.0 MCP_HTTP_TOKEN="$(openssl rand -hex 32)" MCP_ALLOWED_HOSTS=mcp.
 ```
 
 Put TLS (a reverse proxy) in front of it when traffic leaves the machine: the token travels in a header.
+
+## Changes in 3.0.0
+
+**Breaking only for code that imports this package.** The server is built on version 2 of the MCP TypeScript SDK (`@modelcontextprotocol/server` and `@modelcontextprotocol/node`, in place of `@modelcontextprotocol/sdk`) and on zod 4, so `createMcpServer()` returns that SDK's `McpServer`. Installs that run the server (Claude Desktop, Cursor, VS Code, Claude Code, `--http`) need no configuration change: the tools, the prices and the Node.js 20 requirement are the same.
+
+The server answers the 2026-07-28 revision of MCP as well as the 2025 handshake. Over stdio, a client that opens with `server/discover` is served on 2026-07-28 and one that opens with `initialize` is served as before. In HTTP mode a 2026-07-28 request is answered on its own, with no session and no `Mcp-Session-Id`, behind the same Host, Origin and token checks; clients that open with `initialize` keep their sessions.
+
+Tool input schemas no longer state `additionalProperties: false`. An argument a tool does not declare is still dropped before the call is sent.
 
 ## Changes in 2.2.0
 

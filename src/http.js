@@ -5,8 +5,8 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import { NodeStreamableHTTPServerTransport as StreamableHTTPServerTransport, toNodeHandler, toWebRequest } from '@modelcontextprotocol/node';
+import { createMcpHandler, isInitializeRequest, isLegacyRequest } from '@modelcontextprotocol/server';
 
 /** A setting that would make the HTTP mode unsafe or unusable. */
 export class HttpConfigError extends Error {}
@@ -186,7 +186,7 @@ const requestId = (body) =>
 
 /**
  * @param {object} options
- * @param {() => import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} options.createMcpServer
+ * @param {() => import('@modelcontextprotocol/server').McpServer} options.createMcpServer
  * @param {(line: string) => void} [options.log] - operator log (stderr by default)
  * @param {number} [options.maxBodyBytes] - largest POST body read (default 1 MiB)
  * @param {number} [options.maxSessions] - open sessions at most (default 100)
@@ -213,6 +213,16 @@ export function createHttpServer({
 }) {
   const hostAllowed = new Set(allowedHosts.map(hostnameOf));
   const originAllowed = new Set(allowedOrigins.map(originOf).filter(Boolean));
+
+  // The 2026-07-28 leg: one fresh server per request, nothing kept. `reject`
+  // because 2025-era traffic never reaches it (handle() routes that first).
+  const modernHandler = createMcpHandler(() => createMcpServer(), {
+    legacy: 'reject',
+    onerror: (err) => log(`MCP request refused: ${err?.message ?? err}`),
+  });
+  const serveModern = toNodeHandler(modernHandler, {
+    onerror: (err) => log(`MCP HTTP adapter error: ${err?.message ?? err}`),
+  });
 
   // Every initialize allocates a transport and an MCP server that used to
   // live until the client sent DELETE, so sessions piled up without bound.
@@ -279,7 +289,7 @@ export function createHttpServer({
     if (req.method === 'OPTIONS') {
       if (origin !== undefined) {
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID');
         res.setHeader('Access-Control-Max-Age', '600');
       }
       res.writeHead(204);
@@ -329,6 +339,14 @@ export function createHttpServer({
         sendJsonRpcError(res, 400, -32700, 'Parse error: the body is not valid JSON');
         return;
       }
+    }
+
+    // A request on the 2026-07-28 revision carries its protocol version and
+    // client info itself and has no session: it is served on its own, by a
+    // fresh server. Everything else is the 2025-era session protocol below.
+    if (req.method === 'POST' && !(await isLegacyRequest(await toWebRequest(req, body), body))) {
+      await serveModern(req, res, body);
+      return;
     }
 
     const sessionId = req.headers['mcp-session-id'];
@@ -384,6 +402,7 @@ export function createHttpServer({
 
   async function close() {
     for (const [sid, entry] of [...sessions]) await closeSession(sid, entry);
+    await modernHandler.close();
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(() => resolve()));
   }
@@ -395,7 +414,7 @@ export function createHttpServer({
  * Start the HTTP mode from the environment.
  *
  * @param {object} options
- * @param {() => import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} options.createMcpServer
+ * @param {() => import('@modelcontextprotocol/server').McpServer} options.createMcpServer
  * @param {Record<string, string | undefined>} [options.env]
  * @param {(line: string) => void} [options.log]
  * @returns {import('node:http').Server}

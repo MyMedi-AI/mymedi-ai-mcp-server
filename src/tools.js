@@ -1,7 +1,7 @@
 /**
  * MCP Tool Definitions for MyMedi-AI Healthcare Agent API
  * 23 tools: 6 free no-auth + 15 paid + 2 free account tools mapped
- * to MCP tool format. Uses Zod schemas (required by @modelcontextprotocol/sdk >=1.28).
+ * to MCP tool format. Uses Zod 4 schemas (what @modelcontextprotocol/server registers tools with).
  *
  * Mirrors server/mcp/tools.js (the hosted connector); that repo's
  * tools.parity.test.js holds the two copies to one contract.

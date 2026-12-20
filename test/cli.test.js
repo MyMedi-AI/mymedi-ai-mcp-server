@@ -29,6 +29,27 @@ const INIT = `${JSON.stringify({
 const run = (script) =>
   spawnSync(process.execPath, [script], { input: INIT, encoding: 'utf8', timeout: 15000, env: { ...process.env, MCP_HTTP: '' } });
 
+describe('stdio on the 2026-07-28 revision', () => {
+  it('should answer a client that opens with server/discover', () => {
+    const discover = `${JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'server/discover',
+      params: {
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientInfo': { name: 'cli-test', version: '1.0.0' },
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    })}\n`;
+
+    const { stdout } = spawnSync(process.execPath, [ENTRY], { input: discover, encoding: 'utf8', timeout: 15000, env: { ...process.env, MCP_HTTP: '' } });
+
+    assert.ok(JSON.parse(stdout.split('\n')[0]).result.supportedVersions.includes('2026-07-28'));
+  });
+});
+
 describe('isMainModule', () => {
   let dir;
   let link;
